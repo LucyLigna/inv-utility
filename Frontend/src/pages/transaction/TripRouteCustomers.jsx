@@ -4,13 +4,14 @@ import {
   Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import {
-  CallMerge, DeleteOutline, DragIndicator, KeyboardArrowDown, KeyboardArrowRight, PersonAddAlt1, PlayArrow, Refresh, Save,
-  SubdirectoryArrowRight, UnfoldLess, UnfoldMore,
+  CallMerge, DeleteOutline, DragIndicator, EditOutlined, KeyboardArrowDown, KeyboardArrowRight, PersonAddAlt1, Refresh, Save,
+  SubdirectoryArrowRight, UnfoldLess, UnfoldMore, Visibility,
 } from '@mui/icons-material';
 import ActionBar from '../../components/ActionBar';
 import { useConfirm } from '../../components/ConfirmDialog';
 import api, { errorMessage } from '../../api';
 import useRecordLock from '../../components/useRecordLock';
+import { useAuth } from '../../auth';
 
 const BLUE = '#1a35b0';
 const BORDER = '1px solid #d5d8e0';
@@ -92,30 +93,47 @@ export default function TripRouteCustomers() {
     confirmLabel: 'Discard',
   });
 
-  // One page at a time per trip route (see useRecordLock): Process takes the route; if another page takes it over
-  // (e.g. this PC slept), the route is closed here and the user told why
-  const { take: takeRouteLock, lockedCode } = useRecordLock('/trip-route-customers', loaded?.route.code ?? null, (message) => {
-    setLoaded(null);
-    setGroups([]);
-    setError(`${message} Your unsaved changes on this page were not saved.`);
-  });
+  // View opens a route read-only and takes nothing. Edit takes the route (one page at a time, see useRecordLock);
+  // only then can customers be added, moved, merged, given remarks, removed or saved. If another page takes it over
+  // (e.g. this PC slept), this page goes back to viewing and the user is told why.
+  const { user } = useAuth();
+  const canEdit = user.isAdmin || user.programs.includes('P0201');
+  const [editing, setEditing] = useState(false);
+  const readOnly = !editing;
+  const { take: takeRouteLock, release: releaseRouteLock, lockedCode } = useRecordLock(
+    '/trip-route-customers',
+    editing && loaded ? loaded.route.code : null,
+    (message) => {
+      setEditing(false);
+      setError(`${message} Your unsaved changes on this page were not saved; the route is open for viewing only.`);
+    },
+  );
   const [openRoutes, setOpenRoutes] = useState({}); // routes open on other pages: { code: username }
   const loadOpenRoutes = () => api.get('/trip-route-customers/open').then(({ data }) => setOpenRoutes(data)).catch(() => {});
   useEffect(() => { loadOpenRoutes(); }, []);
+  // The route in the box is the one open now: the button of the current mode is off (the other switches mode);
+  // choosing another route turns both on
+  const isOpen = Boolean(loaded && route && route.code === loaded.route.code);
 
-  const process = async (r = route) => {
+  // Opens a route: edit = take it for changes, otherwise view it (and give up any route this page holds)
+  const process = async (r = route, edit = false) => {
     if (!r || !(await confirmDiscard())) return;
     try {
-      const { data } = await run(`Loading the customers of ${r.name}…`, async () => {
-        const lock = await takeRouteLock(r.code);
-        if (!lock.ok) {
-          setError(lock.message);
-          return {};
+      const { data } = await run(`${edit ? 'Opening' : 'Loading'} the customers of ${r.name}${edit ? ' for editing' : ''}…`, async () => {
+        if (edit) {
+          const lock = await takeRouteLock(r.code);
+          if (!lock.ok) {
+            setError(lock.message);
+            return {};
+          }
+        } else {
+          releaseRouteLock();
         }
         return api.get(`/trip-route-customers/${r.code}`);
       });
       loadOpenRoutes();
-      if (!data) return; // another page has the route open (the message is shown)
+      if (!data) return; // another page is editing the route (the message is shown)
+      setEditing(edit);
       const g = toGroups(data.customers);
       setLoaded({ route: data.route, branches: data.branches });
       setGroups(g);
@@ -177,7 +195,7 @@ export default function TripRouteCustomers() {
 
   // Picking a search result: offer customers with the same GST number (or mobile) to add under it
   const pick = async (c) => {
-    if (inList.has(keyOf(c)) || busy) return;
+    if (readOnly || inList.has(keyOf(c)) || busy) return;
     try {
       const data = await run(`Adding ${c.cuc_desc}: finding customers with the same GST number / mobile…`, () => fetchRelated(c));
       if (!data.customers.length) {
@@ -287,7 +305,7 @@ export default function TripRouteCustomers() {
   };
 
   // Rows are dropped on; only the grip icon starts a drag, so the remarks box can still be typed in
-  const dropProps = (gi, si) => ({
+  const dropProps = (gi, si) => (readOnly ? {} : {
     onDragOver: (e) => e.preventDefault(),
     onDrop: () => onDrop(gi, si),
   });
@@ -325,9 +343,11 @@ export default function TripRouteCustomers() {
       >
         <TableCell sx={{ ...cell, fontWeight: isSub ? 400 : 700 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pl: isSub ? 5 : 0 }}>
-            <Box {...gripProps(gi, si)} sx={{ display: 'flex', cursor: 'grab' }} title="Drag to move">
-              <DragIndicator fontSize="small" sx={{ color: '#9aa0ab' }} />
-            </Box>
+            {!readOnly && (
+              <Box {...gripProps(gi, si)} sx={{ display: 'flex', cursor: 'grab' }} title="Drag to move">
+                <DragIndicator fontSize="small" sx={{ color: '#9aa0ab' }} />
+              </Box>
+            )}
             {isSub && <SubdirectoryArrowRight fontSize="small" sx={{ color: '#9aa0ab' }} />}
             {!isSub && (
               subCount ? (
@@ -347,7 +367,9 @@ export default function TripRouteCustomers() {
         <TableCell sx={cell}>{c.company_branch}</TableCell>
         <TableCell sx={cell}>{c.cuc_place}</TableCell>
         <TableCell sx={{ ...cell, py: 0.25, minWidth: 160 }}>
-          {!isSub && (
+          {!isSub && (readOnly ? (
+            <Typography variant="body2" sx={{ fontSize: 14 }}>{c.remarks}</Typography>
+          ) : (
             <TextField
               variant="standard"
               fullWidth
@@ -357,28 +379,30 @@ export default function TripRouteCustomers() {
               inputProps={{ maxLength: 255 }}
               InputProps={{ disableUnderline: !c.remarks, sx: { fontSize: 14 } }}
             />
-          )}
+          ))}
         </TableCell>
-        <TableCell sx={{ ...cell, py: 0, width: isSub ? 48 : 120, whiteSpace: 'nowrap' }} align="center">
-          {!isSub && groups.length > 1 && (
+        <TableCell sx={{ ...cell, py: 0, width: readOnly ? 8 : isSub ? 48 : 120, whiteSpace: 'nowrap' }} align="center">
+          {!readOnly && !isSub && groups.length > 1 && (
             <Tooltip title="Merge with another main customer">
               <IconButton size="small" aria-label="merge" onClick={() => setMerging({ gi, into: null })}>
                 <CallMerge fontSize="small" />
               </IconButton>
             </Tooltip>
           )}
-          {!isSub && (
+          {!readOnly && !isSub && (
             <Tooltip title="Add sub customers">
               <IconButton size="small" aria-label="add sub customers" onClick={() => addSubsTo(gi)}>
                 <PersonAddAlt1 fontSize="small" />
               </IconButton>
             </Tooltip>
           )}
-          <Tooltip title={isSub ? 'Remove' : 'Remove with its sub customers'}>
-            <IconButton size="small" onClick={() => (isSub ? removeSub(gi, si) : removeMain(gi))}>
-              <DeleteOutline fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          {!readOnly && (
+            <Tooltip title={isSub ? 'Remove' : 'Remove with its sub customers'}>
+              <IconButton size="small" onClick={() => (isSub ? removeSub(gi, si) : removeMain(gi))}>
+                <DeleteOutline fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
         </TableCell>
       </TableRow>
     );
@@ -396,8 +420,8 @@ export default function TripRouteCustomers() {
     <Box>
       <ActionBar
         left={[
-          { label: busy === 'Saving…' ? 'Saving…' : 'Save', icon: <Save />, onClick: save, disabled: !dirty || Boolean(busy) },
-          { label: 'Refresh', icon: <Refresh />, onClick: () => process(loaded?.route), disabled: !loaded || Boolean(busy) },
+          { label: busy === 'Saving…' ? 'Saving…' : 'Save', icon: <Save />, onClick: save, disabled: !dirty || readOnly || Boolean(busy) },
+          { label: 'Refresh', icon: <Refresh />, onClick: () => process(loaded?.route, editing), disabled: !loaded || Boolean(busy) },
         ]}
       />
       <Box sx={{ p: 2.5 }}>
@@ -413,6 +437,8 @@ export default function TripRouteCustomers() {
             getOptionLabel={(r) => `${r.name} (${r.short_code})`}
             isOptionEqualToValue={(a, b) => a.code === b.code}
             onOpen={loadOpenRoutes}
+            // With changes not saved the route can't be switched: Save, or Discard (View / Refresh) first
+            disabled={dirty}
             renderOption={(props, r) => (
               <li {...props} key={r.code}>
                 <Box>
@@ -424,14 +450,32 @@ export default function TripRouteCustomers() {
               </li>
             )}
             sx={{ width: 380 }}
-            renderInput={(params) => <TextField {...params} label="Trip Route" placeholder="Select a route" />}
+            renderInput={(params) => (
+              <TextField
+                {...params} label="Trip Route" placeholder="Select a route"
+                helperText={dirty ? 'Not saved: Save, or press View to discard the changes, before choosing another route' : undefined}
+                FormHelperTextProps={{ sx: { color: '#c77700', mx: 0 } }}
+              />
+            )}
           />
           <Button
-            variant="contained" size="large" disabled={!route || Boolean(busy)} onClick={() => process()}
-            startIcon={busy.startsWith('Loading') ? <CircularProgress size={18} color="inherit" /> : <PlayArrow />}
+            variant="outlined" size="large" disabled={!route || (isOpen && !editing) || Boolean(busy)} onClick={() => process(route, false)}
+            startIcon={busy.startsWith('Loading') ? <CircularProgress size={18} color="inherit" /> : <Visibility />}
           >
-            {busy.startsWith('Loading') ? 'Processing…' : 'Process'}
+            View
           </Button>
+          {canEdit && (
+            <Tooltip title="Open for adding, moving and removing customers (one page at a time)">
+              <span>
+                <Button
+                  variant="contained" size="large" disabled={!route || (isOpen && editing) || Boolean(busy)} onClick={() => process(route, true)}
+                  startIcon={busy.startsWith('Opening') ? <CircularProgress size={18} color="inherit" /> : <EditOutlined />}
+                >
+                  Edit
+                </Button>
+              </span>
+            </Tooltip>
+          )}
         </Paper>
         {/* The processed route's branches, in their own box to the right */}
         <Paper variant="outlined" sx={{ p: 1.5, flex: 1, minWidth: 280 }}>
@@ -439,7 +483,7 @@ export default function TripRouteCustomers() {
             Branches{loaded ? ` (${loaded.branches.length})` : ''}
           </Typography>
           <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
-            {!loaded && <Typography variant="body2" color="text.secondary">Select a route and press Process.</Typography>}
+            {!loaded && <Typography variant="body2" color="text.secondary">Select a route and press View, or Edit to change its customers.</Typography>}
             {loaded && (loaded.branches.length
               ? loaded.branches.map((b) => <Chip key={`${b.company_code}|${b.ba_code}`} size="small" label={b.company_branch} />)
               : <Typography variant="body2" color="error">No branches; add them in the Trip Route master.</Typography>)}
@@ -456,6 +500,10 @@ export default function TripRouteCustomers() {
                   Selected Customer ({groups.length} / {customerCount})
                   {selQ && <Box component="span" sx={{ fontWeight: 400, color: '#555' }}> · {shownGroups.length} shown</Box>}
                   {dirty && <Box component="span" sx={{ color: '#c77700', fontWeight: 400 }}> · not saved</Box>}
+                  <Chip
+                    size="small" sx={{ ml: 1, height: 20, fontWeight: 600 }}
+                    color={editing ? 'primary' : 'default'} label={editing ? 'Editing' : 'Viewing'}
+                  />
                 </Typography>
                 {groupsWithSubs.length > 0 && (
                   <Button
@@ -468,7 +516,9 @@ export default function TripRouteCustomers() {
                 )}
               </Box>
               <Typography variant="body2" color="text.secondary" mb={1}>
-                Drag the grip to change the order; a main customer moves with its sub customers. Click the arrow to show sub customers.
+                {readOnly
+                  ? `Viewing only.${canEdit ? ' Press Edit to add, move, merge or remove customers.' : ''} Click the arrow to show sub customers.`
+                  : 'Drag the grip to change the order; a main customer moves with its sub customers. Click the arrow to show sub customers.'}
               </Typography>
               {groups.length > 0 && (
                 <TextField
@@ -519,8 +569,13 @@ export default function TripRouteCustomers() {
               </Box>
               <Typography variant="body2" color="text.secondary" mb={1}>
                 {searching ? 'Searching…' : results.length >= 200 ? 'Showing the first 200 matches; type more to narrow down.'
-                  : `${results.length} customers. Click one to add it.`}
+                  : `${results.length} customers.${readOnly ? '' : ' Click one to add it.'}`}
               </Typography>
+              {readOnly && (
+                <Alert severity="info" icon={<Visibility />} sx={{ mb: 1, py: 0 }}>
+                  Viewing only: customers can't be added.{canEdit ? ' Press Edit to add customers.' : ''}
+                </Alert>
+              )}
               <TableContainer sx={{ maxHeight: 'calc(100vh - 390px)' }}>
                 <Table stickyHeader size="small" sx={{ borderCollapse: 'collapse' }}>
                   <TableHead>
@@ -539,9 +594,9 @@ export default function TripRouteCustomers() {
                       return (
                         <TableRow
                           key={keyOf(c)}
-                          hover={!added}
+                          hover={!added && !readOnly}
                           onClick={() => pick(c)}
-                          sx={{ cursor: added ? 'default' : 'pointer', '& td': { color: added ? '#aaa' : '#333' } }}
+                          sx={{ cursor: added || readOnly ? 'default' : 'pointer', '& td': { color: added ? '#aaa' : '#333' } }}
                         >
                           <TableCell sx={cell}>
                             {c.cuc_desc}
