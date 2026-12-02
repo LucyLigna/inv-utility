@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody,
-  TableCell, TableContainer, TableFooter, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemText, Menu, MenuItem,
+  Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material';
 import {
-  CheckCircle, KeyboardArrowDown, KeyboardArrowRight, LocationOff, LocationOn, SubdirectoryArrowRight, TaskAlt, UnfoldLess, UnfoldMore,
+  CheckCircle, KeyboardArrowDown, KeyboardArrowRight, LocationOff, LocationOn, Print, SubdirectoryArrowRight, TaskAlt, UnfoldLess, UnfoldMore,
 } from '@mui/icons-material';
 import api, { errorMessage } from '../../api';
 import { arrange, billKey, byCustomer, savedOrder } from './sheetGroups';
+import TripSheetPrint from './TripSheetPrint';
 
 const BORDER = '1px solid #d5d8e0';
 const cell = { border: BORDER, px: 1.5, py: 0.75, fontSize: 14 };
@@ -23,11 +24,17 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(new Set());
+  // Print: the same two layouts as Trip Sheet - Bill Details
+  const [printMenu, setPrintMenu] = useState(null);
+  const [printFormat, setPrintFormat] = useState('branch');
+  const [qr, setQr] = useState({}); // delivery QR per customer, for the customer-wise print
+  const [preparing, setPreparing] = useState(false);
 
   useEffect(() => {
     if (!sheet) return;
     setData(null);
     setError('');
+    setQr({});
     setExpanded(new Set());
     api.get(`/trip-sheet-bills/${sheet.code}`)
       .then(({ data: d }) => setData(d))
@@ -47,6 +54,30 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
     else next.add(key);
     return next;
   });
+
+  // format: 'branch' (cases per company - branch, landscape) | 'customer' (each customer's bills with the delivery QR)
+  const print = async (format) => {
+    setPrintMenu(null);
+    if (format === 'customer') {
+      setPreparing(true);
+      try {
+        // qrcode is a CommonJS package: its functions come on the default export
+        const qrcode = await import('qrcode');
+        const { toDataURL } = qrcode.default || qrcode;
+        const images = await Promise.all(Object.entries(data.codes || {}).map(async ([key, c]) => (
+          [key, { code: c.code, image: await toDataURL(c.qr, { margin: 0, width: 240, errorCorrectionLevel: 'M' }) }]
+        )));
+        setQr(Object.fromEntries(images));
+      } catch (err) {
+        setError(errorMessage(err));
+        return;
+      } finally {
+        setPreparing(false);
+      }
+    }
+    setPrintFormat(format);
+    setTimeout(() => window.print(), 150); // after the chosen layout has rendered
+  };
 
   return (
     <Dialog open={Boolean(sheet)} onClose={onClose} maxWidth="lg" fullWidth>
@@ -186,8 +217,23 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
             )}
           </DialogContent>
           <DialogActions>
+            <Button
+              variant="outlined" disabled={!groups.length || preparing} onClick={(e) => setPrintMenu(e.currentTarget)}
+              startIcon={preparing ? <CircularProgress size={16} /> : <Print />}
+            >
+              {preparing ? 'Preparing…' : 'Print'}
+            </Button>
             <Button onClick={onClose}>Close</Button>
           </DialogActions>
+          <Menu anchorEl={printMenu} open={Boolean(printMenu)} onClose={() => setPrintMenu(null)}>
+            <MenuItem onClick={() => print('branch')}>
+              <ListItemText primary="Summary by branch" secondary="Cases per customer and company - branch (landscape)" />
+            </MenuItem>
+            <MenuItem onClick={() => print('customer')}>
+              <ListItemText primary="Customer-wise bills" secondary="Each customer's bills, with mobile and sales executive" />
+            </MenuItem>
+          </Menu>
+          {data && <TripSheetPrint sheet={data.sheet} groups={groups} format={printFormat} contacts={contacts} qr={qr} />}
         </>
       )}
     </Dialog>
