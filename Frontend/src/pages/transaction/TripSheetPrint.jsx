@@ -41,6 +41,7 @@ export async function exportSummaryExcel(sheet, groups) {
   const data = [
     [bold(`Trip Sheet ${sheet.tsc_no}`)],
     [`Route: ${sheet.route_name}`, null, `Loading: ${showDate(sheet.loading_date)} (${sheet.loading_day})`, null, `Driver: ${sheet.driver_name}`],
+    [`Start date: ${showDate(sheet.start_date) || '—'}`, null, `End date: ${showDate(sheet.end_date) || '—'}`],
     [],
     [head('Sl #'), head('Customer'), head('Place'), ...branches.map(head), head('Total')],
     ...groups.map((g, i) => [
@@ -212,6 +213,9 @@ export default function TripSheetPrint({ sheet, groups, format = 'branch', conta
             <div style={{ fontSize: 13 }}>
               Route: <b>{sheet.route_name}</b> &nbsp;·&nbsp; Loading: <b>{showDate(sheet.loading_date)} ({sheet.loading_day})</b>
               &nbsp;·&nbsp; Driver: <b>{sheet.driver_name}</b>
+            </div>
+            <div style={{ fontSize: 13 }}>
+              Start date: <b>{showDate(sheet.start_date) || '—'}</b> &nbsp;·&nbsp; End date: <b>{showDate(sheet.end_date) || '—'}</b>
             </div>
           </div>
           <div style={{ fontSize: 11, textAlign: 'right' }}>
