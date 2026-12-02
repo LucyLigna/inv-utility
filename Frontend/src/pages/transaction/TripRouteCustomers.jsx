@@ -4,7 +4,7 @@ import {
   Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import {
-  CallMerge, DeleteOutline, DragIndicator, EditOutlined, KeyboardArrowDown, KeyboardArrowRight, PersonAddAlt1, Refresh, Save,
+  CallMerge, DeleteOutline, Download, DragIndicator, EditOutlined, KeyboardArrowDown, KeyboardArrowRight, PersonAddAlt1, Refresh, Save,
   SubdirectoryArrowRight, UnfoldLess, UnfoldMore, Visibility,
 } from '@mui/icons-material';
 import ActionBar from '../../components/ActionBar';
@@ -159,6 +159,40 @@ export default function TripRouteCustomers() {
     } catch (err) {
       setError(errorMessage(err));
     }
+  };
+
+  // The route's customers as an .xlsx file, in the screen's order: main customers numbered, their sub customers
+  // under them. What is on screen is exported (unsaved changes too: the heading then says so).
+  const exportExcel = async () => {
+    const { default: writeExcelFile } = await import('write-excel-file/browser');
+    const boxed = (value, extra) => ({ value: value ?? '', type: typeof value === 'number' ? Number : String, borderStyle: 'thin', ...extra });
+    const headCell = (value) => boxed(value, { fontWeight: 'bold', backgroundColor: '#eeeeee' });
+    const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+    const rows = [];
+    groups.forEach((g, gi) => {
+      [g.main, ...g.subs].forEach((c, si) => {
+        const main = si === 0;
+        rows.push([
+          boxed(main ? gi + 1 : '', main ? { fontWeight: 'bold' } : undefined),
+          boxed(main ? 'Main' : 'Sub'),
+          boxed(main ? c.cuc_desc : `   ${c.cuc_desc}`, main ? { fontWeight: 'bold' } : undefined),
+          boxed(c.cu_code), boxed(c.company_branch_code || c.company_branch), boxed(c.cuc_place),
+          boxed(c.gst_number), boxed(c.cuc_mobile), boxed(main ? c.remarks : ''),
+        ]);
+      });
+    });
+    const data = [
+      [{ value: `Trip Route Wise Customers: ${loaded.route.name}`, fontWeight: 'bold' }],
+      [`Branches: ${loaded.branches.map((b) => b.company_branch).join(', ') || '—'}`],
+      [`${groups.length} main customers, ${customerCount} in all · exported ${today}${dirty ? ' · includes changes not saved' : ''}`],
+      [],
+      ['Sl #', 'Main / Sub', 'Customer', 'Code', 'Company - Branch', 'Place', 'GST Number', 'Mobile', 'Remarks'].map(headCell),
+      ...rows,
+    ];
+    await writeExcelFile(data, {
+      sheet: 'Customers',
+      columns: [{ width: 6 }, { width: 10 }, { width: 42 }, { width: 12 }, { width: 22 }, { width: 20 }, { width: 18 }, { width: 13 }, { width: 30 }],
+    }).toFile(`${loaded.route.name} customers.xlsx`);
   };
 
   // Search as the user types (after a short pause)
@@ -422,6 +456,10 @@ export default function TripRouteCustomers() {
         left={[
           { label: busy === 'Saving…' ? 'Saving…' : 'Save', icon: <Save />, onClick: save, disabled: !dirty || readOnly || Boolean(busy) },
           { label: 'Refresh', icon: <Refresh />, onClick: () => process(loaded?.route, editing), disabled: !loaded || Boolean(busy) },
+          {
+            label: 'Export Excel', icon: <Download />, disabled: !loaded || !groups.length || Boolean(busy),
+            onClick: () => exportExcel().catch((err) => setError(`Could not export: ${errorMessage(err)}`)),
+          },
         ]}
       />
       <Box sx={{ p: 2.5 }}>
