@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import {
   AddCircleOutline, AddLocationAlt, CheckCircle, EditOutlined, NoteAdd, LockOpenOutlined, TaskAlt, CloudDownload, DeleteOutline, Download, Print, DragIndicator, KeyboardArrowDown, KeyboardArrowRight, PlaylistAdd, Refresh, Visibility,
-  Save, Sort, SubdirectoryArrowRight, UnfoldLess, UnfoldMore,
+  Save, Sort, SubdirectoryArrowRight, UnfoldLess, UnfoldMore, WarningAmber,
 } from '@mui/icons-material';
 import ActionBar from '../../components/ActionBar';
 import { useConfirm } from '../../components/ConfirmDialog';
@@ -24,6 +24,8 @@ const num = { ...cell, textAlign: 'right', whiteSpace: 'nowrap' };
 const dateSx = { width: 160, '& input': { py: 1 } };
 
 const money = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// A customer's bills on the sheet worth more than this need an e-way bill: flagged when none of them has a number
+const EWAY_LIMIT = 50000;
 const showDate = (d) => (d ? d.split('-').reverse().join('-') : '');
 const sheetLabel = (s) => `${s.tsc_no} · ${s.route_name} · ${showDate(s.loading_date)} (${(s.loading_day || '').slice(0, 3)})`;
 // What would be saved (bills in delivery order), as a string, to tell whether anything changed
@@ -592,8 +594,8 @@ export default function TripSheetBills() {
                   <TableHead>
                     <TableRow>
                       <TableCell sx={head}>Customer</TableCell>
-                      <TableCell sx={head}>Company - Branch</TableCell>
                       <TableCell sx={head}>Place</TableCell>
+                      <TableCell sx={{ ...head, textAlign: 'right' }}>Amount</TableCell>
                       <TableCell sx={{ ...head, textAlign: 'right' }}>Number of cases</TableCell>
                       <TableCell sx={{ ...head, textAlign: 'right' }}>Number of bills</TableCell>
                       <TableCell sx={{ ...head, width: 44 }} />
@@ -660,8 +662,16 @@ export default function TripSheetBills() {
                               })()}
                             </Box>
                           </TableCell>
-                          <TableCell sx={cell}>{g.company_branch}</TableCell>
                           <TableCell sx={cell}>{g.place}</TableCell>
+                          <TableCell sx={{ ...num, fontWeight: 700 }}>
+                            {/* Over the e-way bill limit and none of the customer's bills has an e-way bill number */}
+                            {g.amount > EWAY_LIMIT && !g.bills.some((b) => b.eway_billno) && (
+                              <Tooltip title={`Total ₹ ${money(g.amount)} is over ₹ ${money(EWAY_LIMIT)} and none of this customer's bills has an e-way bill number`}>
+                                <WarningAmber fontSize="small" aria-label="e-way bill number missing" sx={{ color: '#d32f2f', verticalAlign: 'middle', mr: 0.5 }} />
+                              </Tooltip>
+                            )}
+                            ₹ {money(g.amount)}
+                          </TableCell>
                           <TableCell sx={{ ...num, fontWeight: 700 }}>{g.cases}</TableCell>
                           <TableCell sx={{ ...num, fontWeight: 700 }}>{g.bills.length}</TableCell>
                           <TableCell sx={{ ...cell, py: 0 }} align="center">
@@ -740,9 +750,8 @@ export default function TripSheetBills() {
                   {groups.length > 0 && (
                     <TableFooter>
                       <TableRow>
-                        <TableCell colSpan={3} sx={{ ...head, position: 'sticky', bottom: 0 }}>
-                          Total (amount ₹ {money(totals.amount)})
-                        </TableCell>
+                        <TableCell colSpan={2} sx={{ ...head, position: 'sticky', bottom: 0 }}>Total</TableCell>
+                        <TableCell sx={{ ...head, ...num, fontWeight: 700, position: 'sticky', bottom: 0 }}>₹ {money(totals.amount)}</TableCell>
                         <TableCell sx={{ ...head, ...num, fontWeight: 700, position: 'sticky', bottom: 0 }}>{totals.cases}</TableCell>
                         <TableCell sx={{ ...head, ...num, fontWeight: 700, position: 'sticky', bottom: 0 }}>{totals.bills}</TableCell>
                         <TableCell sx={{ ...head, position: 'sticky', bottom: 0 }} />
