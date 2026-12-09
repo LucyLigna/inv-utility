@@ -7,7 +7,7 @@ import api, { errorMessage } from '../../api';
 
 // E-way bill vehicle update (Part-B) as a JSON file for the e-way bill portal's bulk upload.
 // The user ticks branches / customers of the sheet whose bills have an e-way bill number. The file has one
-// userGstin, so bills of branches with different GST numbers go into separate files.
+// userGstin, so only branches of one GST number can be ticked together.
 
 const REASONS = [
   { code: 1, label: 'Due to break down' },
@@ -17,11 +17,6 @@ const REASONS = [
 ];
 const TRANS_ROAD = 1;
 const money = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const ddmmyyyy = (iso) => iso.split('-').reverse().join('/');
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 const custKey = (b) => `${b.company_code}|${b.ba_code}|${b.cu_code}`;
 const cleanVehicle = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -38,7 +33,7 @@ export default function EwayVehicleDialog({ sheet, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [picked, setPicked] = useState(new Set()); // customer keys
-  const [form, setForm] = useState({ vehicleNo: '', reason: 3, remark: '', docNo: '', docDate: todayIso() });
+  const [form, setForm] = useState({ vehicleNo: '', reason: 3, remark: '' });
 
   useEffect(() => {
     if (!sheet) return;
@@ -47,11 +42,10 @@ export default function EwayVehicleDialog({ sheet, onClose }) {
     api.get(`/trip-sheets/${sheet.code}/eway-bills`)
       .then(({ data: d }) => {
         setData(d);
-        setPicked(new Set(d.bills.map(custKey)));
-        setForm({
-          vehicleNo: cleanVehicle(d.sheet.vehicle_number), reason: 3, remark: `Trip sheet ${d.sheet.tsc_no}`,
-          docNo: d.sheet.tsc_no, docDate: todayIso(),
-        });
+        // Everything ticked when all bills share one GST number; otherwise the user picks
+        const gstins = new Set(d.bills.map((b) => b.gst_number || ''));
+        setPicked(gstins.size === 1 ? new Set(d.bills.map(custKey)) : new Set());
+        setForm({ vehicleNo: cleanVehicle(d.sheet.vehicle_number), reason: 3, remark: `Trip sheet ${d.sheet.tsc_no}` });
       })
       .catch((err) => setError(errorMessage(err)));
   }, [sheet]);
@@ -77,6 +71,10 @@ export default function EwayVehicleDialog({ sheet, onClose }) {
   });
   const chosen = (data?.bills || []).filter((b) => picked.has(custKey(b)));
   const allKeys = branches.flatMap((br) => br.customers.map((c) => c.key));
+  // One GST number per file: once something is ticked, branches of another GST number can't be
+  const pickedGst = chosen.length ? chosen[0].gst_number || '' : null;
+  const otherGst = (br) => pickedGst !== null && (br.gst || '') !== pickedGst;
+  const singleGst = new Set(branches.map((br) => br.gst || '')).size <= 1;
   const missingBranch = [...new Set(chosen.filter((b) => !b.gst_number || !b.branch_place || !b.state_code).map((b) => b.company_branch))];
   const vehicle = cleanVehicle(form.vehicleNo);
   const vehicleOk = /^[A-Z0-9]{6,15}$/.test(vehicle);
@@ -87,28 +85,22 @@ export default function EwayVehicleDialog({ sheet, onClose }) {
           : null;
 
   const generate = () => {
-    const byGstin = new Map();
-    chosen.forEach((b) => {
-      if (!byGstin.has(b.gst_number)) byGstin.set(b.gst_number, []);
-      byGstin.get(b.gst_number).push(b);
-    });
-    byGstin.forEach((bills, gstin) => {
-      download(`ewb-vehicle-${data.sheet.tsc_no}${byGstin.size > 1 ? `-${gstin}` : ''}.json`, {
-        version: '1.0.0123',
-        userGstin: gstin,
-        vehicleUpdts: bills.map((b) => ({
-          ewbno: Number(b.eway_billno),
-          transMode: TRANS_ROAD,
-          vehicleType: 'R',
-          vehicleNo: vehicle,
-          docNo: form.docNo.trim().slice(0, 15),
-          docDate: form.docDate ? ddmmyyyy(form.docDate) : '',
-          fromPlace: b.branch_place.slice(0, 50),
-          fromState: Number(b.state_code),
-          reason: form.reason,
-          remark: form.remark.trim().slice(0, 50),
-        })),
-      });
+    const gstin = chosen[0].gst_number;
+    download(`ewb-vehicle-${data.sheet.tsc_no}${singleGst ? '' : `-${gstin}`}.json`, {
+      version: '1.0.0123',
+      userGstin: gstin,
+      vehicleUpdts: chosen.map((b) => ({
+        ewbno: Number(b.eway_billno),
+        transMode: TRANS_ROAD,
+        vehicleType: 'R',
+        vehicleNo: vehicle,
+        docNo: '',
+        docDate: '',
+        fromPlace: b.branch_place.slice(0, 50),
+        fromState: Number(b.state_code),
+        reason: form.reason,
+        remark: form.remark.trim().slice(0, 50),
+      })),
     });
   };
 
@@ -150,30 +142,27 @@ export default function EwayVehicleDialog({ sheet, onClose }) {
                 size="small" label="Remark" value={form.remark} inputProps={{ maxLength: 50 }} sx={{ ...fieldSx, gridColumn: 'span 4' }}
                 onChange={(e) => setForm({ ...form, remark: e.target.value })}
               />
-              <TextField
-                size="small" label="Transport doc no" value={form.docNo} inputProps={{ maxLength: 15 }} sx={{ ...fieldSx, gridColumn: 'span 4' }}
-                onChange={(e) => setForm({ ...form, docNo: e.target.value })}
-              />
-              <TextField
-                size="small" type="date" label="Transport doc date" value={form.docDate} InputLabelProps={{ shrink: true }}
-                sx={{ ...fieldSx, gridColumn: 'span 4' }} onChange={(e) => setForm({ ...form, docDate: e.target.value })}
-              />
-              <Typography variant="caption" color="text.secondary" sx={{ gridColumn: 'span 4', alignSelf: 'center' }}>
-                Mode: Road · Vehicle type: Regular. From place and state: the bill&apos;s branch.
+              <Typography variant="caption" color="text.secondary" sx={{ gridColumn: 'span 12' }}>
+                Mode: Road · Vehicle type: Regular · Transport doc no and date: blank. From place and state: the bill&apos;s branch.
+                {!singleGst && ' The branches have different GST numbers: tick branches of one GST number at a time (one file each).'}
               </Typography>
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #d5d8e0', pb: 0.5, mb: 0.5 }}>
-              <Checkbox size="small" {...tick(allKeys)} onChange={(e) => toggle(allKeys, e.target.checked)} />
+              <Checkbox
+                size="small" {...tick(allKeys)} disabled={!singleGst && !chosen.length}
+                onChange={(e) => (e.target.checked && !singleGst ? null : toggle(allKeys, e.target.checked))}
+              />
               <Typography sx={{ fontWeight: 700, fontSize: 14 }}>Branches and customers</Typography>
               <Typography sx={{ ml: 'auto', fontSize: 13, color: '#555' }}>{chosen.length} e-way bill{chosen.length === 1 ? '' : 's'} ticked</Typography>
             </Box>
             {branches.map((br) => {
               const keys = br.customers.map((c) => c.key);
+              const blocked = otherGst(br);
               return (
-                <Box key={br.key} sx={{ mb: 1 }}>
+                <Box key={br.key} sx={{ mb: 1, opacity: blocked ? 0.5 : 1 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: '#e8eefb', borderRadius: 1 }}>
-                    <Checkbox size="small" {...tick(keys)} onChange={(e) => toggle(keys, e.target.checked)} />
+                    <Checkbox size="small" {...tick(keys)} disabled={blocked} onChange={(e) => toggle(keys, e.target.checked)} />
                     <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{br.name}</Typography>
                     <Typography sx={{ ml: 'auto', mr: 1.5, fontSize: 12, color: br.gst ? '#555' : '#d32f2f' }}>
                       {br.gst ? `GSTIN ${br.gst} · ${br.place || '?'} · state ${br.state || '?'}` : 'No GST number for this branch'}
@@ -181,7 +170,7 @@ export default function EwayVehicleDialog({ sheet, onClose }) {
                   </Box>
                   {br.customers.map((c) => (
                     <Box key={c.key} sx={{ display: 'flex', alignItems: 'flex-start', pl: 3 }}>
-                      <Checkbox size="small" checked={picked.has(c.key)} onChange={(e) => toggle([c.key], e.target.checked)} />
+                      <Checkbox size="small" checked={picked.has(c.key)} disabled={blocked} onChange={(e) => toggle([c.key], e.target.checked)} />
                       <Box sx={{ pt: 0.9, flex: 1 }}>
                         <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
                           {c.name}{c.place && <Box component="span" sx={{ fontWeight: 400, color: '#777' }}> · {c.place}</Box>}
