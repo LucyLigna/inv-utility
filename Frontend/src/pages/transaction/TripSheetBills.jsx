@@ -5,8 +5,9 @@ import {
 } from '@mui/material';
 import {
   AddCircleOutline, AddLocationAlt, CheckCircle, EditOutlined, NoteAdd, LockOpenOutlined, TaskAlt, CloudDownload, DeleteOutline, Download, Print, DragIndicator, KeyboardArrowDown, KeyboardArrowRight, PlaylistAdd, Refresh, Visibility,
-  Save, Sort, SubdirectoryArrowRight, UnfoldLess, UnfoldMore, WarningAmber,
+  Save, Sort, SubdirectoryArrowRight, UnfoldLess, UnfoldMore,
 } from '@mui/icons-material';
+import EwayWarning from './EwayWarning';
 import ActionBar from '../../components/ActionBar';
 import { useConfirm } from '../../components/ConfirmDialog';
 import TripSheetPrint, { exportSummaryExcel } from './TripSheetPrint';
@@ -24,8 +25,6 @@ const num = { ...cell, textAlign: 'right', whiteSpace: 'nowrap' };
 const dateSx = { width: 160, '& input': { py: 1 } };
 
 const money = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// A customer's bills on the sheet worth more than this need e-way bills: flagged when any of them has no number
-const EWAY_LIMIT = 50000;
 const showDate = (d) => (d ? d.split('-').reverse().join('-') : '');
 const sheetLabel = (s) => `${s.tsc_no} · ${s.route_name} · ${showDate(s.loading_date)} (${(s.loading_day || '').slice(0, 3)})`;
 // What would be saved (bills in delivery order), as a string, to tell whether anything changed
@@ -664,26 +663,7 @@ export default function TripSheetBills() {
                           </TableCell>
                           <TableCell sx={cell}>{g.place}</TableCell>
                           <TableCell sx={{ ...num, fontWeight: 700 }}>
-                            {/* Over the e-way bill limit and a bill without an e-way bill number:
-                                red when none of the customer's bills has one, amber when only some lack it */}
-                            {(() => {
-                              const missing = g.bills.filter((b) => !b.eway_billno);
-                              if (g.amount <= EWAY_LIMIT || !missing.length) return null;
-                              const none = missing.length === g.bills.length;
-                              const list = missing.slice(0, 8).map((b) => b.smc_no).join(', ') + (missing.length > 8 ? '…' : '');
-                              return (
-                                <Tooltip
-                                  title={`Total ₹ ${money(g.amount)} is over ₹ ${money(EWAY_LIMIT)}: ${none
-                                    ? "none of this customer's bills has an e-way bill number"
-                                    : `${missing.length} of ${g.bills.length} bills have no e-way bill number`} (${list})`}
-                                >
-                                  <WarningAmber
-                                    fontSize="small" aria-label="e-way bill number missing"
-                                    sx={{ color: none ? '#d32f2f' : '#ed8c00', verticalAlign: 'middle', mr: 0.5 }}
-                                  />
-                                </Tooltip>
-                              );
-                            })()}
+                            <EwayWarning group={g} />
                             ₹ {money(g.amount)}
                           </TableCell>
                           <TableCell sx={{ ...num, fontWeight: 700 }}>{g.cases}</TableCell>

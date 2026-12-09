@@ -9,6 +9,7 @@ import {
 import api, { errorMessage } from '../../api';
 import { arrange, billKey, byCustomer, savedOrder } from './sheetGroups';
 import TripSheetPrint from './TripSheetPrint';
+import EwayWarning from './EwayWarning';
 
 const BORDER = '1px solid #d5d8e0';
 const cell = { border: BORDER, px: 1.5, py: 0.75, fontSize: 14 };
@@ -121,6 +122,7 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
                         <TableCell sx={head}>Company - Branch</TableCell>
                         <TableCell sx={head}>Place</TableCell>
                         <TableCell sx={head}>Mobile</TableCell>
+                        <TableCell sx={{ ...head, textAlign: 'right' }}>Amount</TableCell>
                         <TableCell sx={{ ...head, textAlign: 'right' }}>Number of cases</TableCell>
                         <TableCell sx={{ ...head, textAlign: 'right' }}>Number of bills</TableCell>
                         <TableCell sx={head}>Delivery</TableCell>
@@ -145,6 +147,8 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
                             <TableCell sx={cell}>{g.company_branch}</TableCell>
                             <TableCell sx={cell}>{g.place}</TableCell>
                             <TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>{contacts[g.key]?.mobile || ''}</TableCell>
+                            {/* with the ₹ 50,000 e-way bill check (same as Trip Sheet - Bill Details) */}
+                            <TableCell sx={{ ...num, fontWeight: 700 }}><EwayWarning group={g} />₹ {money(g.amount)}</TableCell>
                             <TableCell sx={{ ...num, fontWeight: 700 }}>{g.cases}</TableCell>
                             <TableCell sx={{ ...num, fontWeight: 700 }}>{g.bills.length}</TableCell>
                             <TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>
@@ -182,10 +186,12 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
                                   <Box component="span" sx={{ color: '#666', fontSize: 13 }}>{showDate(b.bill_date)}</Box>
                                   {b.cuc_desc !== g.name && <Box component="span" sx={{ fontSize: 13 }}>· {b.cuc_desc}</Box>}
                                   <Box component="span" sx={{ color: '#666', fontSize: 13 }}>({b.company_branch})</Box>
-                                  {b.eway_billno && <Box component="span" sx={{ color: '#666', fontSize: 13 }}>E-way {b.eway_billno}</Box>}
-                                  <Box component="span" sx={{ ml: 'auto', color: '#444' }}>{b.net_amount == null ? '—' : `₹ ${money(b.net_amount)}`}</Box>
+                                  {b.eway_billno
+                                    ? <Box component="span" sx={{ fontSize: 13 }}>· E-way <b>{b.eway_billno}</b></Box>
+                                    : <Box component="span" sx={{ color: '#999', fontSize: 13 }}>· no e-way bill</Box>}
                                 </Box>
                               </TableCell>
+                              <TableCell sx={{ ...num, color: '#444' }}>{b.net_amount == null ? '—' : `₹ ${money(b.net_amount)}`}</TableCell>
                               <TableCell sx={num}>{b.pack_qty}</TableCell>
                               <TableCell sx={num}>1</TableCell>
                               <TableCell sx={cell} />
@@ -195,7 +201,7 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
                       })}
                       {!groups.length && (
                         <TableRow>
-                          <TableCell colSpan={8} align="center" sx={{ ...cell, color: '#888' }}>
+                          <TableCell colSpan={9} align="center" sx={{ ...cell, color: '#888' }}>
                             No bills on this trip sheet yet. Add them in Trip Sheet - Bill Details.
                           </TableCell>
                         </TableRow>
@@ -204,7 +210,8 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
                     {groups.length > 0 && (
                       <TableFooter>
                         <TableRow>
-                          <TableCell colSpan={5} sx={{ ...head, position: 'sticky', bottom: 0 }}>Total (amount ₹ {money(totals.amount)})</TableCell>
+                          <TableCell colSpan={5} sx={{ ...head, position: 'sticky', bottom: 0 }}>Total</TableCell>
+                          <TableCell sx={{ ...head, ...num, fontWeight: 700, position: 'sticky', bottom: 0 }}>₹ {money(totals.amount)}</TableCell>
                           <TableCell sx={{ ...head, ...num, fontWeight: 700, position: 'sticky', bottom: 0 }}>{totals.cases}</TableCell>
                           <TableCell sx={{ ...head, ...num, fontWeight: 700, position: 'sticky', bottom: 0 }}>{totals.bills}</TableCell>
                           <TableCell sx={{ ...head, position: 'sticky', bottom: 0 }} />
