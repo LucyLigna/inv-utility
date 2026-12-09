@@ -25,7 +25,7 @@ module.exports = {
       'company_code', 'ba_code', 'brc_desc', 'brc_alias', 'brc_add1', 'brc_add2', 'brc_add3', 'brc_add4',
       'brc_status', 'brc_link', 'last_update', 'brc_ho', 'link_yn', 'branch_place', 'state_code', 'gst_number',
     ],
-  }, 
+  },  
   territory: {
     url: `${BASE_URL}/territory`,
     table: 'territory',

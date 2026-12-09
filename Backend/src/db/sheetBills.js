@@ -54,7 +54,7 @@ async function findSheet(tsCode) {
     [tsCode]
   );
   return sheet;
-}
+} 
 
 // Mobile number and sales executive of the given customers ('company|branch|customer' keys), for printing:
 // { 'BAD|E003|P122': { mobile, sales_executive } }
@@ -70,7 +70,7 @@ async function customerContacts(keys) {
   );
   return Object.fromEntries(rows.map((r) => [
     `${r.company_code}|${r.ba_code}|${r.cu_code}`, { mobile: r.mobile, sales_executive: r.sales_executive },
-  ]));
+  ])); 
 }
 
 // The sheet's bills with their grouping, in the order saved on the sheet.

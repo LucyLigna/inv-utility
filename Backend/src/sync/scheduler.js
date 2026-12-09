@@ -29,7 +29,7 @@ function startScheduler() {
   if (process.env.SCHEDULER_ENABLED !== 'true') {
     console.log('[sync] Scheduler is off (set SCHEDULER_ENABLED=true to turn it on)');
     return;
-  }
+  }  
   for (const [name, job] of Object.entries(jobs)) {
     cron.schedule(job.schedule, () => run(name), { timezone: TIMEZONE, name });
     console.log(`[sync] ${name} scheduled: ${job.schedule}`);

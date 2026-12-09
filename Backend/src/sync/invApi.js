@@ -13,4 +13,4 @@ async function fetchRows(url) {
   return body.Data;
 }
 
-module.exports = { fetchRows };
+module.exports = { fetchRows }; 
