@@ -292,6 +292,7 @@ CREATE TABLE IF NOT EXISTS branch (
   link_yn      VARCHAR(1)  DEFAULT 'Y',
   branch_place VARCHAR(60) DEFAULT NULL,
   state_code   VARCHAR(2)  DEFAULT NULL, -- GST state code, e.g. 32 (Kerala)
+  gst_number   VARCHAR(15) DEFAULT NULL, -- branch GSTIN
   PRIMARY KEY (company_code, ba_code),
   UNIQUE KEY branch_brcdesc_uk (company_code, brc_desc),
   UNIQUE KEY branch_brcalias_uk (company_code, brc_alias)
