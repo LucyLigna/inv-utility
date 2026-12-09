@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS `branch` (
   `last_update` datetime DEFAULT NULL,
   `brc_ho` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'N',
   `link_yn` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'Y',
+  `branch_place` varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `state_code` varchar(2) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`company_code`,`ba_code`),
   UNIQUE KEY `branch_brcdesc_uk` (`company_code`,`brc_desc`),
   UNIQUE KEY `branch_brcalias_uk` (`company_code`,`brc_alias`)
