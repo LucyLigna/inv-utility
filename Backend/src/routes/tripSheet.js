@@ -102,6 +102,38 @@ router.get('/:code', async (req, res, next) => {
   }
 });
 
+// Bills of the sheet that have an e-way bill number, with their branch's GST number, place and state code,
+// for the e-way bill vehicle update (Part-B) JSON
+router.get('/:code/eway-bills', async (req, res, next) => {
+  try {
+    const [[sheet]] = await pool.query(
+      `SELECT s.ts_code AS code, s.tsc_no, s.status, ${day('start_date')}, vn.number AS vehicle_number
+       FROM trip_sheet s LEFT JOIN vehiclenumber vn ON vn.code = s.vehicle_code WHERE s.ts_code = ?`,
+      [req.params.code]
+    );
+    if (!sheet) return res.status(404).json({ message: 'Trip sheet not found' });
+    const [bills] = await pool.query(
+      `SELECT s.company_code, s.ba_code, s.sm_slno, s.smc_no, s.cu_code, TRIM(s.eway_billno) AS eway_billno, s.net_amount,
+         COALESCE(NULLIF(s.cuc_desc, ''), c.cuc_desc, CONCAT('Customer ', s.cu_code)) AS cuc_desc, c.cuc_place,
+         COALESCE(vb.company_branch_code, vb.company_branch, CONCAT(s.company_code, ' - ', s.ba_code)) AS company_branch,
+         br.gst_number, TRIM(br.branch_place) AS branch_place, br.state_code
+       FROM trip_sheet_bills tb
+       JOIN salesdetails s ON s.company_code = tb.company_code AND s.ba_code = tb.ba_code AND s.sm_slno = tb.sm_slno
+       LEFT JOIN customer c ON c.company_code = COALESCE(s.cu_company_code, s.company_code)
+         AND c.ba_code = COALESCE(s.cu_ba_code, s.ba_code) AND c.cu_code = s.cu_code
+       LEFT JOIN branch br ON br.company_code = s.company_code AND br.ba_code = s.ba_code
+       LEFT JOIN view_branch_list vb ON vb.company_code = s.company_code AND vb.ba_code = s.ba_code
+       WHERE tb.ts_code = ? AND NULLIF(TRIM(s.eway_billno), '') IS NOT NULL
+       ORDER BY company_branch, cuc_desc, s.smc_no`,
+      [req.params.code]
+    );
+    const [[all]] = await pool.query('SELECT COUNT(*) AS n FROM trip_sheet_bills WHERE ts_code = ?', [req.params.code]);
+    res.json({ sheet, bills, total_bills: all.n });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // New sheet: the next document number is taken inside the transaction, so two saves can't get the same number
 router.post('/', async (req, res, next) => {
   const r = validate(req.body);

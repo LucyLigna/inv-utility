@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { Box } from '@mui/material';
-import { Groups, LockOpenOutlined, LockOutlined, PhonelinkLock, TaskAlt } from '@mui/icons-material';
+import { DataObject, Groups, LockOpenOutlined, LockOutlined, PhonelinkLock, TaskAlt } from '@mui/icons-material';
 import MasterScreen from '../../components/MasterScreen';
 import { StatusCell } from '../../components/ListTable';
 import api from '../../api';
 import DriverCodeDialog from './DriverCodeDialog';
 import TripSheetCustomersDialog from './TripSheetCustomersDialog';
+import EwayVehicleDialog from './EwayVehicleDialog';
 
 // '2026-11-03' -> '03-11-2026'
 const showDate = (d) => (d ? d.split('-').reverse().join('-') : '');
@@ -35,7 +36,7 @@ const driverCodeCell = (r) => {
   );
 };
 
-const makeConfig = (openDriverCode, openCustomers) => ({
+const makeConfig = (openDriverCode, openCustomers, openEway) => ({
   title: 'Trip Sheet',
   entity: 'Trip Sheet',
   apiPath: '/trip-sheets',
@@ -97,6 +98,12 @@ const makeConfig = (openDriverCode, openCustomers) => ({
     icon: <Groups />,
     availableFor: () => true,
     request: (r) => openCustomers(r),
+  }, {
+    // E-way bill vehicle update (Part-B) JSON for the portal's bulk upload; any sheet with bills
+    label: 'E-way Vehicle JSON',
+    icon: <DataObject />,
+    availableFor: (r) => r.total_bills > 0,
+    request: (r) => openEway(r),
   }, {
     // Driver code for the delivery page: 4 digits, active between the times chosen in the dialog
     label: 'Driver Code',
@@ -211,6 +218,7 @@ export default function TripSheet() {
   const finish = useRef(null);
   // The action waits for the dialog; it resolves false when no code was generated, so nothing is reported
   const [customersSheet, setCustomersSheet] = useState(null);
+  const [ewaySheet, setEwaySheet] = useState(null);
   const config = useMemo(() => makeConfig(
     (row) => new Promise((resolve) => {
       finish.current = resolve;
@@ -219,6 +227,10 @@ export default function TripSheet() {
     // Only views: the list doesn't need reloading afterwards
     (row) => {
       setCustomersSheet(row);
+      return Promise.resolve(false);
+    },
+    (row) => {
+      setEwaySheet(row);
       return Promise.resolve(false);
     },
   ), []);
@@ -233,6 +245,7 @@ export default function TripSheet() {
         }}
       />
       <TripSheetCustomersDialog sheet={customersSheet} onClose={() => setCustomersSheet(null)} />
+      <EwayVehicleDialog sheet={ewaySheet} onClose={() => setEwaySheet(null)} />
     </>
   );
 }
