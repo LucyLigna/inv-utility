@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Backdrop, Box, Button, Checkbox, IconButton, CircularProgress, MenuItem, Paper, Snackbar, Table, TableBody, TableCell, TableContainer,
+  Alert, Backdrop, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, CircularProgress, MenuItem, Paper, Snackbar, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import {
-  CloudDownload, KeyboardArrowDown, KeyboardArrowRight, LockOutlined, Print, Refresh, Save, UnfoldLess, UnfoldMore,
+  CloudDownload, KeyboardArrowDown, KeyboardArrowRight, LocalShipping, LockOutlined, Print, Refresh, Save, UnfoldLess, UnfoldMore,
 } from '@mui/icons-material';
 import BranchBillPrint from './BranchBillPrint';
 import ActionBar from '../../components/ActionBar';
@@ -64,6 +64,7 @@ export default function BranchBillMarking() {
   const readOnly = Boolean(lockMsg);
   const [printing, setPrinting] = useState(null); // trip sheets being printed
   const [printPick, setPrintPick] = useState(new Set()); // trip sheets ticked for printing (codes)
+  const [showSheets, setShowSheets] = useState(false); // the Active trip sheets dialog
   const [opened, setOpened] = useState(new Set()); // tree rows open on the right ('s:<sheet>', 'c:<sheet>:<customer>'); all closed at first
   const toggleRow = (key) => setOpened((s) => {
     const next = new Set(s);
@@ -252,7 +253,7 @@ export default function BranchBillMarking() {
       return {
         ...s,
         name: sheetName(s.code, bills.find((x) => x.sheet_code === s.code)),
-        info: info && `Loading: ${showDate(info.loading_date)}${info.driver_name ? ` · Driver: ${info.driver_name}` : ''}`,
+        info: info && `Loading: ${showDate(info.loading_date)}${info.driver_name ? ` · Driver: ${info.driver_name}` : ''}${info.vehicle_number ? ` · Vehicle: ${info.vehicle_number}` : ''}`,
       };
     }));
     setTimeout(() => window.print(), 150); // after the print block has rendered
@@ -290,6 +291,7 @@ export default function BranchBillMarking() {
           { label: busy === 'Saving…' ? 'Saving…' : 'Save', icon: <Save />, onClick: save, disabled: !dirty || readOnly || Boolean(busy) },
           { label: 'Refresh', icon: <Refresh />, onClick: guard(() => setReloadKey((k) => k + 1)), disabled: !branch || Boolean(busy) },
           { label: 'Get Latest Bills', icon: <CloudDownload />, onClick: getLatestBills, disabled: !branch || Boolean(busy) },
+          { label: 'Active Trip Sheets', icon: <LocalShipping />, onClick: () => setShowSheets(true), disabled: !branch },
         ]}
       />
       <Box sx={{ p: 2.5 }}>
@@ -491,7 +493,14 @@ export default function BranchBillMarking() {
                               <IconButton size="small" sx={{ p: 0.25 }} onClick={() => toggleRow(sk)} aria-label={sOpen ? 'collapse' : 'expand'}>
                                 {sOpen ? <KeyboardArrowDown fontSize="small" /> : <KeyboardArrowRight fontSize="small" />}
                               </IconButton>
-                              {sheetName(s.code, bills.find((x) => x.sheet_code === s.code))}
+                              <Box>
+                                {sheetName(s.code, bills.find((x) => x.sheet_code === s.code))}
+                                {sheetByCode.get(s.code) && (
+                                  <Box sx={{ fontWeight: 400, fontSize: 12, color: '#555' }}>
+                                    Driver {sheetByCode.get(s.code).driver_name || '—'} · Vehicle {sheetByCode.get(s.code).vehicle_number || '—'}
+                                  </Box>
+                                )}
+                              </Box>
                               <Box component="span" sx={{ ml: 'auto', fontWeight: 400, fontSize: 12, color: '#555', whiteSpace: 'nowrap' }}>
                                 {s.customers.length} customer{s.customers.length === 1 ? '' : 's'} · {s.bills} bill{s.bills === 1 ? '' : 's'}
                               </Box>
@@ -554,6 +563,58 @@ export default function BranchBillMarking() {
         </Box>
       </Box>
       {confirmDialog}
+      {/* Trip sheets this branch's bills can go on: Active, bills not complete, route serving the branch */}
+      <Dialog open={showSheets} onClose={() => setShowSheets(false)} maxWidth="lg" fullWidth>
+        <DialogTitle sx={{ pb: 1 }}>
+          Active trip sheets
+          {branchInfo && (
+            <Typography variant="body2" color="text.secondary">
+              {branchInfo.company_branch} ({branchInfo.company_branch_code})
+            </Typography>
+          )}
+        </DialogTitle>
+        <DialogContent>
+          {!sheets.length ? (
+            <Typography variant="body2" color="text.secondary">No active trip sheet takes bills of this branch.</Typography>
+          ) : (
+            <TableContainer>
+              <Table size="small" sx={{ borderCollapse: 'collapse' }}>
+                <TableHead>
+                  <TableRow>
+                    {['Sheet No', 'Trip Route', 'Driver', 'Vehicle', 'Loading', 'Start', 'End', 'Bills', 'Cases'].map((h) => (
+                      <TableCell key={h} sx={['Bills', 'Cases'].includes(h) ? { ...head, textAlign: 'right' } : head}>{h}</TableCell>
+                    ))}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {sheets.map((s) => (
+                    <TableRow key={s.code}>
+                      <TableCell sx={{ ...cell, fontWeight: 600, whiteSpace: 'nowrap' }}>{s.tsc_no}</TableCell>
+                      <TableCell sx={cell}>{s.route_name}</TableCell>
+                      <TableCell sx={cell}>
+                        {s.driver_name}
+                        {s.driver_mobile && <Box sx={{ color: '#777', fontSize: 12 }}>{s.driver_mobile}</Box>}
+                      </TableCell>
+                      <TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>{s.vehicle_number || '—'}</TableCell>
+                      <TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>{showDate(s.loading_date)}</TableCell>
+                      <TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>{showDate(s.start_date)}</TableCell>
+                      <TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>{showDate(s.end_date) || '—'}</TableCell>
+                      <TableCell sx={num}>{s.total_bills}</TableCell>
+                      <TableCell sx={num}>{s.total_pack_qty}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            Bills and cases are as saved on each sheet (all branches).
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowSheets(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
       <BranchBillPrint
         sheets={printing}
         branch={branchInfo ? `${branchInfo.company_branch} (${branchInfo.company_branch_code})` : ''}

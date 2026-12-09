@@ -61,8 +61,11 @@ router.get('/sheets', async (req, res, next) => {
     if (!mayUse(await userBranches(req.user), company, branch)) return res.status(403).json({ message: 'This branch is not given to you' });
     const [rows] = await pool.query(
       `SELECT s.ts_code AS code, s.tsc_no, s.trip_code, r.name AS route_name, DATE_FORMAT(s.loading_date, '%Y-%m-%d') AS loading_date,
-         d.name AS driver_name
+         d.name AS driver_name, d.mobile AS driver_mobile, vn.number AS vehicle_number,
+         DATE_FORMAT(s.start_date, '%Y-%m-%d') AS start_date, DATE_FORMAT(s.end_date, '%Y-%m-%d') AS end_date,
+         s.total_bills, s.total_pack_qty
        FROM trip_sheet s JOIN trip_route r ON r.code = s.trip_code LEFT JOIN driver d ON d.code = s.driver_code
+       LEFT JOIN vehiclenumber vn ON vn.code = s.vehicle_code
        WHERE s.status = 'Active' AND s.bills_completed_at IS NULL
          AND EXISTS (SELECT 1 FROM trip_route_branches b WHERE b.trip_code = s.trip_code AND b.company_code = ? AND b.ba_code = ? AND b.status = 'Active')
        ORDER BY s.ts_code DESC`,
