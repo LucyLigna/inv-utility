@@ -684,6 +684,7 @@ export default function TripSheetBills() {
                                 <SubdirectoryArrowRight fontSize="small" sx={{ color: '#9aa0ab' }} />
                                 <b>{b.smc_no}</b>
                                 <Box component="span" sx={{ color: '#666', fontSize: 13 }}>{showDate(b.bill_date)}</Box>
+                                {b.eway_billno && <Box component="span" sx={{ color: '#666', fontSize: 13 }}>· E-way {b.eway_billno}</Box>}
                                 {b.cuc_desc !== g.name && <Box component="span" sx={{ fontSize: 13 }}>· {b.cuc_desc}</Box>}
                                 <Box component="span" sx={{ color: '#666', fontSize: 13 }}>({b.company_branch})</Box>
                                 {b.is_manual ? <Chip size="small" label="Manual" sx={{ height: 18, fontSize: 11 }} /> : null}
@@ -838,6 +839,7 @@ export default function TripSheetBills() {
                               </Tooltip>
                             </>
                           ) : null}
+                          {b.eway_billno && <Box sx={{ color: '#666', fontSize: 12 }}>E-way {b.eway_billno}</Box>}
                         </TableCell>
                         <TableCell sx={cell}>
                           {b.cuc_desc}

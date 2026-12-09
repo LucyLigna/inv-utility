@@ -95,7 +95,7 @@ router.get('/bills', async (req, res, next) => {
     if (!mayUse(await userBranches(req.user), company, branch)) return res.status(403).json({ message: 'This branch is not given to you' });
     const [rows] = await pool.query(
       `SELECT s.company_code, s.ba_code, s.sm_slno, s.smc_no, DATE_FORMAT(COALESCE(s.smd_date, DATE(s.inp_dt_tm)), '%Y-%m-%d') AS bill_date,
-         s.cu_code, ${CU_CO} AS cust_company_code, ${CU_BA} AS cust_ba_code, ${CUSTOMER_NAME} AS cuc_desc, c.cuc_place, s.net_amount, s.pack_qty, s.tpc_desc, s.transporter_type, s.is_manual,
+         s.cu_code, ${CU_CO} AS cust_company_code, ${CU_BA} AS cust_ba_code, ${CUSTOMER_NAME} AS cuc_desc, c.cuc_place, s.net_amount, s.pack_qty, s.eway_billno, s.tpc_desc, s.transporter_type, s.is_manual,
          ts.ts_code AS sheet_code, ts.tsc_no AS sheet_no, tb.pack_qty AS sheet_pack_qty, ts.status AS sheet_status, ts.bills_completed_at IS NOT NULL AS sheet_complete,
          (SELECT GROUP_CONCAT(x.ts_code ORDER BY x.ts_code DESC)
             FROM trip_route_customers t

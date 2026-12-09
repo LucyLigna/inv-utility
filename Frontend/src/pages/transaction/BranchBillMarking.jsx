@@ -376,6 +376,7 @@ export default function BranchBillMarking() {
                         <TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>
                           <b>{b.smc_no}</b>
                           <Box sx={{ color: '#777', fontSize: 12 }}>{showDate(b.bill_date)}{b.is_manual ? ' · manual' : ''}</Box>
+                          {b.eway_billno && <Box sx={{ color: '#777', fontSize: 12 }}>E-way {b.eway_billno}</Box>}
                         </TableCell>
                         <TableCell sx={cell}>
                           {b.cuc_desc}
@@ -533,7 +534,10 @@ export default function BranchBillMarking() {
                               key={`${ck}:${billKey(bill)}`}
                               sx={{ bgcolor: (marks[billKey(bill)] ?? null) !== (saved[billKey(bill)] ?? null) ? '#fff8e1' : undefined }}
                             >
-                              <TableCell sx={{ ...cell, pl: 8, fontSize: 13 }}>{bill.smc_no}</TableCell>
+                              <TableCell sx={{ ...cell, pl: 8, fontSize: 13 }}>
+                                {bill.smc_no}
+                                {bill.eway_billno && <Box component="span" sx={{ color: '#777', fontSize: 12 }}> · E-way {bill.eway_billno}</Box>}
+                              </TableCell>
                               <TableCell sx={{ ...num, fontSize: 13 }}>{money(bill.net_amount)}</TableCell>
                               <TableCell sx={{ ...num, fontSize: 13 }}>{casesOf(bill, s.code)}</TableCell>
                             </TableRow>,
