@@ -40,14 +40,15 @@ const makeConfig = (openDriverCode, openCustomers) => ({
   entity: 'Trip Sheet',
   apiPath: '/trip-sheets',
   exportFile: 'trip-sheets',
-  searchFields: ['tsc_no', 'route_name', 'driver_name', 'remarks', 'status'],
-  searchPlaceholder: 'Search sheet no, route, driver',
+  searchFields: ['tsc_no', 'route_name', 'driver_name', 'vehicle_number', 'remarks', 'status'],
+  searchPlaceholder: 'Search sheet no, route, driver, vehicle',
   dateFilter: { field: 'loading_date', label: 'Loading date', defaultToday: true },
   columns: [
     { label: 'Sheet No', field: 'tsc_no', width: 130 },
     dateColumn('Entry Date', 'entry_date'),
     { label: 'Trip Route', field: 'route_name' },
     { label: 'Driver', field: 'driver_name' },
+    { label: 'Vehicle', field: 'vehicle_number', width: 120 },
     dateColumn('Loading Date', 'loading_date'),
     dateColumn('Start Date', 'start_date'),
     dateColumn('End Date', 'end_date'),
@@ -167,6 +168,16 @@ const makeConfig = (openDriverCode, openCustomers) => ({
       optionsPath: '/drivers',
       optionLabel: (d) => `${d.name} (${d.short_code})`,
     },
+    {
+      // Optional; used for e-way bill updates
+      name: 'vehicle_code',
+      label: 'Vehicle',
+      type: 'select',
+      cols: 6,
+      optionsPath: '/vehicles',
+      optionLabel: (v) => `${v.number} (${v.make})`,
+      allowNone: true,
+    },
     { name: 'loading_date', label: 'Loading Date', type: 'date', required: true, cols: 2 },
     { name: 'start_date', label: 'Start Date', type: 'date', required: true, cols: 2 },
     { name: 'end_date', label: 'End Date', type: 'date', cols: 2 },
@@ -174,7 +185,7 @@ const makeConfig = (openDriverCode, openCustomers) => ({
   ],
   // New sheet: entry and loading today, start and end tomorrow
   empty: () => ({
-    tsc_no: '', entry_date: dayFromToday(), trip_code: '', driver_code: '',
+    tsc_no: '', entry_date: dayFromToday(), trip_code: '', driver_code: '', vehicle_code: '',
     loading_date: dayFromToday(), start_date: dayFromToday(1), end_date: dayFromToday(1), remarks: '',
   }),
   toForm: (r) => ({
@@ -182,6 +193,7 @@ const makeConfig = (openDriverCode, openCustomers) => ({
     entry_date: r.entry_date || '',
     trip_code: r.trip_code,
     driver_code: r.driver_code,
+    vehicle_code: r.vehicle_code || '',
     loading_date: r.loading_date || '',
     start_date: r.start_date || '',
     end_date: r.end_date || '',

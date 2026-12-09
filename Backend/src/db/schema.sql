@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS trip_sheet (
   entry_date   DATE         NOT NULL,
   trip_code    INT          NOT NULL,
   driver_code  INT          NOT NULL,
+  vehicle_code INT          DEFAULT NULL, -- vehiclenumber.code; optional
   loading_date DATE         DEFAULT NULL,
   start_date   DATE         DEFAULT NULL,
   end_date     DATE         DEFAULT NULL,

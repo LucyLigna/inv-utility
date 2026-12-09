@@ -10,7 +10,7 @@ const day = (col) => `DATE_FORMAT(s.${col}, '%Y-%m-%d') AS ${col}`;
 
 // Dates go out as 'YYYY-MM-DD' strings so they don't shift with the time zone
 const SELECT = `SELECT s.ts_code AS code, s.tsc_no, ${day('entry_date')}, s.trip_code, r.name AS route_name,
-  s.driver_code, d.name AS driver_name, ${day('loading_date')}, ${day('start_date')}, ${day('end_date')}, s.remarks,
+  s.driver_code, d.name AS driver_name, s.vehicle_code, vn.number AS vehicle_number, ${day('loading_date')}, ${day('start_date')}, ${day('end_date')}, s.remarks,
   s.status, DATE_FORMAT(s.cancelled_at, '%Y-%m-%d %H:%i') AS cancelled_at,
   DATE_FORMAT(s.closed_at, '%Y-%m-%d %H:%i') AS closed_at, s.total_bills, s.total_pack_qty, d.mobile AS driver_mobile,
   s.driver_pin, DATE_FORMAT(s.driver_pin_from, '%Y-%m-%d %H:%i') AS driver_pin_from,
@@ -19,7 +19,8 @@ const SELECT = `SELECT s.ts_code AS code, s.tsc_no, ${day('entry_date')}, s.trip
   DATE_FORMAT(s.bills_completed_at, '%Y-%m-%d %H:%i') AS bills_completed_at
   FROM trip_sheet s
   JOIN trip_route r ON r.code = s.trip_code
-  JOIN driver d ON d.code = s.driver_code`;
+  JOIN driver d ON d.code = s.driver_code
+  LEFT JOIN vehiclenumber vn ON vn.code = s.vehicle_code`;
 
 function validate(body) {
   const date = (v) => (v ? String(v).slice(0, 10) : null);
@@ -27,6 +28,7 @@ function validate(body) {
     entry_date: date(body.entry_date),
     trip_code: Number(body.trip_code) || null,
     driver_code: Number(body.driver_code) || null,
+    vehicle_code: Number(body.vehicle_code) || null, // optional
     loading_date: date(body.loading_date),
     start_date: date(body.start_date),
     end_date: date(body.end_date),
@@ -62,10 +64,10 @@ async function activeSheetFor(db, tripCode, exceptCode = 0) {
 }
 const busyMessage = (s) => `Trip sheet ${s.tsc_no} is already active for ${s.route_name}. Close it before starting another trip sheet for this route.`;
 
-// The route and driver must exist; inactive ones are allowed only if the sheet already uses them
+// The route, driver and vehicle must exist; inactive ones are allowed only if the sheet already uses them
 async function checkLinks(r, code) {
   const [[current]] = code
-    ? await pool.query('SELECT trip_code, driver_code FROM trip_sheet WHERE ts_code = ?', [code])
+    ? await pool.query('SELECT trip_code, driver_code, vehicle_code FROM trip_sheet WHERE ts_code = ?', [code])
     : [[null]];
   const [[route]] = await pool.query('SELECT status FROM trip_route WHERE code = ?', [r.trip_code]);
   if (!route) return 'Trip route not found';
@@ -73,6 +75,11 @@ async function checkLinks(r, code) {
   const [[driver]] = await pool.query('SELECT status FROM driver WHERE code = ?', [r.driver_code]);
   if (!driver) return 'Driver not found';
   if (driver.status !== 'Active' && current?.driver_code !== r.driver_code) return 'Driver is inactive';
+  if (r.vehicle_code) {
+    const [[vehicle]] = await pool.query('SELECT status FROM vehiclenumber WHERE code = ?', [r.vehicle_code]);
+    if (!vehicle) return 'Vehicle not found';
+    if (vehicle.status !== 'Active' && current?.vehicle_code !== r.vehicle_code) return 'Vehicle is inactive';
+  }
   return null;
 }
 
@@ -118,10 +125,10 @@ router.post('/', async (req, res, next) => {
     );
     const tscNo = NO_PREFIX + String((last.n || 0) + 1).padStart(NO_DIGITS, '0');
     const [result] = await conn.query(
-      `INSERT INTO trip_sheet (tsc_no, entry_date, trip_code, driver_code, loading_date, start_date, end_date, remarks,
-         created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [tscNo, r.entry_date, r.trip_code, r.driver_code, r.loading_date, r.start_date, r.end_date, r.remarks,
+      `INSERT INTO trip_sheet (tsc_no, entry_date, trip_code, driver_code, vehicle_code, loading_date, start_date, end_date,
+         remarks, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [tscNo, r.entry_date, r.trip_code, r.driver_code, r.vehicle_code, r.loading_date, r.start_date, r.end_date, r.remarks,
         req.user.user_code, req.user.user_code]
     );
     await conn.commit();
@@ -147,9 +154,9 @@ router.put('/:code', async (req, res, next) => {
     const linkError = await checkLinks(r, Number(req.params.code));
     if (linkError) return res.status(400).json({ message: linkError });
     const [result] = await pool.query(
-      `UPDATE trip_sheet SET entry_date = ?, driver_code = ?, loading_date = ?, start_date = ?,
+      `UPDATE trip_sheet SET entry_date = ?, driver_code = ?, vehicle_code = ?, loading_date = ?, start_date = ?,
          end_date = ?, remarks = ?, updated_by = ? WHERE ts_code = ? AND status = 'Active'`,
-      [r.entry_date, r.driver_code, r.loading_date, r.start_date, r.end_date, r.remarks, req.user.user_code, req.params.code]
+      [r.entry_date, r.driver_code, r.vehicle_code, r.loading_date, r.start_date, r.end_date, r.remarks, req.user.user_code, req.params.code]
     );
     if (!result.affectedRows) return res.status(404).json({ message: 'Trip sheet not found, or it is closed or cancelled' });
     res.json({ code: Number(req.params.code), tsc_no: await sheetNo(req.params.code), ...r });

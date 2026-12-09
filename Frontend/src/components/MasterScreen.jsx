@@ -38,7 +38,7 @@ const span = (cols) => ({ xs: 'span 12', md: `span ${cols}` });
 //                 type: 'text' (default) | 'date' | 'auto' (read-only, filled by the server on save)
 //                       | 'select' with optionsPath ('/drivers') or a fixed choices list, and optionLabel(option); only Active options are
 //                         offered, plus the one the record already uses. optionBusy(option, listRows) may
-//                         return a short reason, which greys that option out
+//                         return a short reason, which greys that option out; allowNone adds a "None" choice
 //   statusCols    width of the Status field (of 12); noStatus hides it
 //   empty         new-record values (or a function returning them), toForm(row) -> form values for an existing row
 //   renderExtra   optional ({ form, setForm, readOnly }) => extra form controls
@@ -365,6 +365,7 @@ export default function MasterScreen({ config }) {
                       ...(auto && !form[f.name] && { '& .MuiOutlinedInput-input': { color: '#888', fontWeight: 400 } }),
                     }}
                   >
+                    {choices && f.allowNone && <MenuItem value=""><em>None</em></MenuItem>}
                     {choices && choices.map((o) => {
                       const busy = f.optionBusy && o.code !== form[f.name] ? f.optionBusy(o, rows) : null;
                       return (

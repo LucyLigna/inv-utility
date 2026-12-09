@@ -87,7 +87,7 @@ export default function TripSheetCustomersDialog({ sheet, onClose }) {
           <DialogTitle sx={{ pb: 1 }}>
             {sheet.tsc_no} · {sheet.route_name}
             <Typography variant="body2" color="text.secondary">
-              Driver {sheet.driver_name} · Loading {showDate(sheet.loading_date)} · {sheet.status}
+              Driver {sheet.driver_name}{sheet.vehicle_number && ` · ${sheet.vehicle_number}`} · Loading {showDate(sheet.loading_date)} · {sheet.status}
             </Typography>
           </DialogTitle>
           <DialogContent>

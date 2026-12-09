@@ -531,6 +531,7 @@ export default function TripSheetBills() {
                   ['Route', sheet.route_name],
                   ['Loading', `${showDate(sheet.loading_date)} (${sheet.loading_day})`],
                   ['Driver', sheet.driver_name],
+                  ['Vehicle', sheet.vehicle_number || '—'],
                   ['Saved', `${sheet.total_bills} bills · ${sheet.total_pack_qty} cases`],
                   ['Bills', complete ? `Complete ${showDate(sheet.bills_completed_at.slice(0, 10))} ${sheet.bills_completed_at.slice(11)}` : 'Open'],
                   ['Mode', editing ? 'Editing' : 'Viewing'],

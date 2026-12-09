@@ -40,7 +40,7 @@ export async function exportSummaryExcel(sheet, groups) {
   const head = (value) => boxed(value, { fontWeight: 'bold' });
   const data = [
     [bold(`Trip Sheet ${sheet.tsc_no}`)],
-    [`Route: ${sheet.route_name}`, null, `Loading: ${showDate(sheet.loading_date)} (${sheet.loading_day})`, null, `Driver: ${sheet.driver_name}`],
+    [`Route: ${sheet.route_name}`, null, `Loading: ${showDate(sheet.loading_date)} (${sheet.loading_day})`, null, `Driver: ${sheet.driver_name}`, null, `Vehicle: ${sheet.vehicle_number || '—'}`],
     [`Start date: ${showDate(sheet.start_date) || '—'}`, null, `End date: ${showDate(sheet.end_date) || '—'}`],
     [],
     [head('Sl #'), head('Customer'), head('Place'), ...branches.map(head), head('Total')],
@@ -213,6 +213,7 @@ export default function TripSheetPrint({ sheet, groups, format = 'branch', conta
             <div style={{ fontSize: 13 }}>
               Route: <b>{sheet.route_name}</b> &nbsp;·&nbsp; Loading: <b>{showDate(sheet.loading_date)} ({sheet.loading_day})</b>
               &nbsp;·&nbsp; Driver: <b>{sheet.driver_name}</b>
+              &nbsp;·&nbsp; Vehicle: <b>{sheet.vehicle_number || '—'}</b>
             </div>
             <div style={{ fontSize: 13 }}>
               Start date: <b>{showDate(sheet.start_date) || '—'}</b> &nbsp;·&nbsp; End date: <b>{showDate(sheet.end_date) || '—'}</b>
