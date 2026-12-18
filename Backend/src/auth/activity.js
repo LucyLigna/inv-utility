@@ -47,7 +47,9 @@ const logActivity = (programCode, module) => (req, res, next) => {
     if (res.statusCode >= 400) return;
     const parts = req.path.split('/').filter(Boolean);
     const last = parts[parts.length - 1] || '';
-    const step = STEP_ACTIONS[last];
+    // Trip sheet branch wise close: /:code/branches/:branch/close|reopen
+    const step = parts[parts.length - 3] === 'branches' && (last === 'close' || last === 'reopen')
+      ? `${STEP_ACTIONS[last]} branch` : STEP_ACTIONS[last];
     const action = step
       || (req.method === 'POST' ? 'Create'
         : req.method === 'PUT' ? (programCode === 'P0203' ? 'Save bills' : 'Update')

@@ -131,6 +131,18 @@ CREATE TABLE IF NOT EXISTS trip_sheet (
   CONSTRAINT fk_trip_sheet_driver FOREIGN KEY (driver_code) REFERENCES driver (code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Branch wise close of a trip sheet: a row = the branch is closed on that sheet (Branch Wise Bill Marking
+-- no longer offers the sheet for its bills). Reopening deletes the row.
+CREATE TABLE IF NOT EXISTS trip_sheet_branch_close (
+  ts_code      INT        NOT NULL,
+  company_code VARCHAR(3) NOT NULL,
+  ba_code      CHAR(4)    NOT NULL,
+  closed_at    DATETIME   NOT NULL,
+  closed_by    INT        DEFAULT NULL, -- user_code
+  PRIMARY KEY (ts_code, company_code, ba_code),
+  CONSTRAINT fk_trip_sheet_branch_close_sheet FOREIGN KEY (ts_code) REFERENCES trip_sheet (ts_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Deliveries marked by the driver: one row per customer on the sheet (the main customer its bills are grouped
 -- under, as on the customer-wise print), when the driver scans that customer's QR code
 CREATE TABLE IF NOT EXISTS trip_sheet_delivery (

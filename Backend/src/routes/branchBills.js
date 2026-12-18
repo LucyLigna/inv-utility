@@ -68,8 +68,9 @@ router.get('/sheets', async (req, res, next) => {
        LEFT JOIN vehiclenumber vn ON vn.code = s.vehicle_code
        WHERE s.status = 'Active' AND s.bills_completed_at IS NULL
          AND EXISTS (SELECT 1 FROM trip_route_branches b WHERE b.trip_code = s.trip_code AND b.company_code = ? AND b.ba_code = ? AND b.status = 'Active')
+         AND NOT EXISTS (SELECT 1 FROM trip_sheet_branch_close bc WHERE bc.ts_code = s.ts_code AND bc.company_code = ? AND bc.ba_code = ?)
        ORDER BY s.ts_code DESC`,
-      [company, branch]
+      [company, branch, company, branch]
     );
     // Each sheet's customer order (Trip Route Wise Customers of its route): { 'company|branch|customer': position }
     const tripCodes = [...new Set(rows.map((r) => r.trip_code))];
@@ -100,15 +101,18 @@ router.get('/bills', async (req, res, next) => {
       `SELECT s.company_code, s.ba_code, s.sm_slno, s.smc_no, DATE_FORMAT(COALESCE(s.smd_date, DATE(s.inp_dt_tm)), '%Y-%m-%d') AS bill_date,
          s.cu_code, ${CU_CO} AS cust_company_code, ${CU_BA} AS cust_ba_code, ${CUSTOMER_NAME} AS cuc_desc, c.cuc_place, s.net_amount, s.pack_qty, s.eway_billno, s.tpc_desc, s.transporter_type, s.is_manual,
          ts.ts_code AS sheet_code, ts.tsc_no AS sheet_no, tb.pack_qty AS sheet_pack_qty, ts.status AS sheet_status, ts.bills_completed_at IS NOT NULL AS sheet_complete,
+         bcl.ts_code IS NOT NULL AS sheet_branch_closed,
          (SELECT GROUP_CONCAT(x.ts_code ORDER BY x.ts_code DESC)
             FROM trip_route_customers t
             JOIN trip_sheet x ON x.trip_code = t.trip_code AND x.status = 'Active' AND x.bills_completed_at IS NULL
-           WHERE t.company_code = ${CU_CO} AND t.ba_code = ${CU_BA} AND t.cu_code = s.cu_code) AS suggested
+           WHERE t.company_code = ${CU_CO} AND t.ba_code = ${CU_BA} AND t.cu_code = s.cu_code
+             AND NOT EXISTS (SELECT 1 FROM trip_sheet_branch_close bc WHERE bc.ts_code = x.ts_code AND bc.company_code = s.company_code AND bc.ba_code = s.ba_code)) AS suggested
        FROM salesdetails s
        LEFT JOIN customer c ON c.company_code = ${CU_CO} AND c.ba_code = ${CU_BA} AND c.cu_code = s.cu_code
        LEFT JOIN trip_sheet_bills tb ON tb.company_code = s.company_code AND tb.ba_code = s.ba_code AND tb.sm_slno = s.sm_slno
          AND tb.ts_code IN (SELECT ts_code FROM trip_sheet WHERE status <> 'Cancelled')
        LEFT JOIN trip_sheet ts ON ts.ts_code = tb.ts_code
+       LEFT JOIN trip_sheet_branch_close bcl ON bcl.ts_code = ts.ts_code AND bcl.company_code = s.company_code AND bcl.ba_code = s.ba_code
        WHERE s.company_code = ? AND s.ba_code = ? AND s.smd_date BETWEEN ? AND ?
        ORDER BY s.smd_date, s.smc_no
        LIMIT 2000`,
@@ -118,8 +122,9 @@ router.get('/bills', async (req, res, next) => {
       ...r,
       is_manual: Boolean(r.is_manual),
       sheet_complete: Boolean(r.sheet_complete),
-      // on a sheet that can't be changed here
-      locked: Boolean(r.sheet_code) && (r.sheet_status !== 'Active' || Boolean(r.sheet_complete)),
+      sheet_branch_closed: Boolean(r.sheet_branch_closed),
+      // on a sheet that can't be changed here (closed, cancelled, bills complete, or this branch closed on it)
+      locked: Boolean(r.sheet_code) && (r.sheet_status !== 'Active' || Boolean(r.sheet_complete) || Boolean(r.sheet_branch_closed)),
       suggested: r.suggested ? r.suggested.split(',').map(Number) : [],
     })));
   } catch (err) {
@@ -192,6 +197,21 @@ router.post('/save', async (req, res, next) => {
       // Open in Trip Sheet - Bill Details on another page: that page saves its whole list, so don't change it here
       const holder = await otherHolder('trip_sheet', code, req.get('X-Record-Lock'));
       if (holder) return fail(409, busyMessage(s.tsc_no, holder, 'Trip Sheet - Bill Details'));
+    }
+    // A branch closed on a sheet (Trip Sheet - Branch Close): its bills can't be put on or taken off that sheet
+    if (sheetCodes.length) {
+      const [closed] = await conn.query(
+        'SELECT ts_code, company_code, ba_code FROM trip_sheet_branch_close WHERE ts_code IN (?)', [sheetCodes]
+      );
+      const isClosed = new Set(closed.map((c) => `${c.ts_code}|${c.company_code}|${c.ba_code}`));
+      for (const c of changes) {
+        const from = onSheet.get(`${c.company_code}|${c.ba_code}|${c.sm_slno}`) || null;
+        if (from === c.ts_code) continue;
+        const hit = [from, c.ts_code].find((code) => code && isClosed.has(`${code}|${c.company_code}|${c.ba_code}`));
+        if (hit) {
+          return fail(400, `Branch ${c.company_code}-${c.ba_code} is closed on trip sheet ${sheets.get(hit).tsc_no}; bill ${billOf.get(`${c.company_code}|${c.ba_code}|${c.sm_slno}`).smc_no} can't be changed`);
+        }
+      }
     }
     // A bill only goes on a sheet whose route serves its branch
     const putOn = changes.filter((c) => c.ts_code && (onSheet.get(`${c.company_code}|${c.ba_code}|${c.sm_slno}`) || null) !== c.ts_code);

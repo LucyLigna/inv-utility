@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { Box } from '@mui/material';
-import { DataObject, Groups, LockOpenOutlined, LockOutlined, PhonelinkLock, TaskAlt } from '@mui/icons-material';
+import { DataObject, DomainDisabled, Groups, LockOpenOutlined, LockOutlined, PhonelinkLock, TaskAlt } from '@mui/icons-material';
 import MasterScreen from '../../components/MasterScreen';
 import { StatusCell } from '../../components/ListTable';
 import api from '../../api';
 import DriverCodeDialog from './DriverCodeDialog';
 import TripSheetCustomersDialog from './TripSheetCustomersDialog';
 import EwayVehicleDialog from './EwayVehicleDialog';
+import BranchCloseDialog from './BranchCloseDialog';
 
 // '2026-11-03' -> '03-11-2026'
 const showDate = (d) => (d ? d.split('-').reverse().join('-') : '');
@@ -36,7 +37,7 @@ const driverCodeCell = (r) => {
   );
 };
 
-const makeConfig = (openDriverCode, openCustomers, openEway) => ({
+const makeConfig = (openDriverCode, openCustomers, openEway, openBranchClose) => ({
   title: 'Trip Sheet',
   entity: 'Trip Sheet',
   apiPath: '/trip-sheets',
@@ -104,6 +105,12 @@ const makeConfig = (openDriverCode, openCustomers, openEway) => ({
     icon: <DataObject />,
     availableFor: (r) => r.total_bills > 0,
     request: (r) => openEway(r),
+  }, {
+    // Branch wise close: a closed branch can't mark bills to this sheet in Branch Wise Bill Marking
+    label: 'Branch Close',
+    icon: <DomainDisabled />,
+    availableFor: (r) => r.status === 'Active',
+    request: (r) => openBranchClose(r),
   }, {
     // Driver code for the delivery page: 4 digits, active between the times chosen in the dialog
     label: 'Driver Code',
@@ -219,6 +226,7 @@ export default function TripSheet() {
   // The action waits for the dialog; it resolves false when no code was generated, so nothing is reported
   const [customersSheet, setCustomersSheet] = useState(null);
   const [ewaySheet, setEwaySheet] = useState(null);
+  const [branchSheet, setBranchSheet] = useState(null);
   const config = useMemo(() => makeConfig(
     (row) => new Promise((resolve) => {
       finish.current = resolve;
@@ -231,6 +239,10 @@ export default function TripSheet() {
     },
     (row) => {
       setEwaySheet(row);
+      return Promise.resolve(false);
+    },
+    (row) => {
+      setBranchSheet(row);
       return Promise.resolve(false);
     },
   ), []);
@@ -246,6 +258,7 @@ export default function TripSheet() {
       />
       <TripSheetCustomersDialog sheet={customersSheet} onClose={() => setCustomersSheet(null)} />
       <EwayVehicleDialog sheet={ewaySheet} onClose={() => setEwaySheet(null)} />
+      <BranchCloseDialog sheet={branchSheet} onClose={() => setBranchSheet(null)} />
     </>
   );
 }

@@ -392,7 +392,11 @@ export default function BranchBillMarking() {
                         </TableCell>
                         <TableCell sx={{ ...cell, textAlign: 'center' }} padding="checkbox">
                           {b.locked ? (
-                            <Tooltip title={`On ${b.sheet_no}, which is ${b.sheet_status === 'Active' ? 'bills-complete' : b.sheet_status.toLowerCase()}: it can't be changed here`}>
+                            <Tooltip
+                              title={b.sheet_status === 'Active' && b.sheet_branch_closed && !b.sheet_complete
+                                ? `On ${b.sheet_no}, where this branch is closed: it can't be changed here`
+                                : `On ${b.sheet_no}, which is ${b.sheet_status === 'Active' ? 'bills-complete' : b.sheet_status.toLowerCase()}: it can't be changed here`}
+                            >
                               <LockOutlined fontSize="small" sx={{ color: '#9aa0ab' }} />
                             </Tooltip>
                           ) : (
@@ -401,7 +405,10 @@ export default function BranchBillMarking() {
                         </TableCell>
                         <TableCell sx={cell}>
                           {b.locked ? (
-                            <Typography variant="body2">{b.sheet_no}</Typography>
+                            <Typography variant="body2">
+                              {b.sheet_no}
+                              {b.sheet_branch_closed && <Box component="span" sx={{ ml: 0.5, fontSize: 12, color: '#c77700' }}>· branch closed</Box>}
+                            </Typography>
                           ) : on ? (
                             <TextField
                               select size="small" fullWidth value={code} disabled={readOnly} onChange={(e) => pickSheet(b, e.target.value)}

@@ -133,6 +133,59 @@ router.get('/:code/eway-bills', async (req, res, next) => {
   }
 });
 
+// Branch wise close: the branches the sheet's route serves, with this sheet's bills of each and whether it is closed.
+// A closed branch can't mark bills to (or take bills off) this sheet in Branch Wise Bill Marking.
+router.get('/:code/branches', async (req, res, next) => {
+  try {
+    const [[sheet]] = await pool.query('SELECT ts_code AS code, tsc_no, trip_code, status FROM trip_sheet WHERE ts_code = ?', [req.params.code]);
+    if (!sheet) return res.status(404).json({ message: 'Trip sheet not found' });
+    const [branches] = await pool.query(
+      `SELECT x.company_code, x.ba_code,
+         COALESCE(vb.company_branch_code, vb.company_branch, CONCAT(x.company_code, ' - ', x.ba_code)) AS company_branch,
+         (SELECT COUNT(*) FROM trip_sheet_bills tb WHERE tb.ts_code = ? AND tb.company_code = x.company_code AND tb.ba_code = x.ba_code) AS bills,
+         (SELECT COALESCE(SUM(tb.pack_qty), 0) FROM trip_sheet_bills tb WHERE tb.ts_code = ? AND tb.company_code = x.company_code AND tb.ba_code = x.ba_code) AS cases,
+         DATE_FORMAT(bc.closed_at, '%Y-%m-%d %H:%i') AS closed_at, u.username AS closed_by
+       FROM (
+         SELECT company_code, ba_code FROM trip_route_branches WHERE trip_code = ? AND status = 'Active'
+         UNION SELECT company_code, ba_code FROM trip_sheet_bills WHERE ts_code = ?
+         UNION SELECT company_code, ba_code FROM trip_sheet_branch_close WHERE ts_code = ?
+       ) x
+       LEFT JOIN view_branch_list vb ON vb.company_code = x.company_code AND vb.ba_code = x.ba_code
+       LEFT JOIN trip_sheet_branch_close bc ON bc.ts_code = ? AND bc.company_code = x.company_code AND bc.ba_code = x.ba_code
+       LEFT JOIN sys_users u ON u.user_code = bc.closed_by
+       ORDER BY company_branch`,
+      [sheet.code, sheet.code, sheet.trip_code, sheet.code, sheet.code, sheet.code]
+    );
+    res.json({ sheet, branches });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Close or reopen one branch on an Active sheet; branch = 'company~ba'
+async function setBranchClosed(req, res, next, close) {
+  const [company, branch] = String(req.params.branch).split('~');
+  try {
+    const [[sheet]] = await pool.query('SELECT tsc_no, status FROM trip_sheet WHERE ts_code = ?', [req.params.code]);
+    if (!sheet) return res.status(404).json({ message: 'Trip sheet not found' });
+    if (sheet.status !== 'Active') return res.status(400).json({ message: `Trip sheet ${sheet.tsc_no} is ${sheet.status.toLowerCase()}` });
+    if (close) {
+      await pool.query(
+        `INSERT INTO trip_sheet_branch_close (ts_code, company_code, ba_code, closed_at, closed_by) VALUES (?, ?, ?, NOW(), ?)
+         ON DUPLICATE KEY UPDATE ts_code = ts_code`,
+        [req.params.code, company, branch, req.user.user_code]
+      );
+    } else {
+      await pool.query('DELETE FROM trip_sheet_branch_close WHERE ts_code = ? AND company_code = ? AND ba_code = ?', [req.params.code, company, branch]);
+    }
+    res.json({ code: Number(req.params.code), tsc_no: `${sheet.tsc_no} ${company}-${branch}`.slice(0, 100), closed: close });
+  } catch (err) {
+    next(err);
+  }
+}
+router.post('/:code/branches/:branch/close', (req, res, next) => setBranchClosed(req, res, next, true));
+router.post('/:code/branches/:branch/reopen', (req, res, next) => setBranchClosed(req, res, next, false));
+
 // New sheet: the next document number is taken inside the transaction, so two saves can't get the same number
 router.post('/', async (req, res, next) => {
   const r = validate(req.body);
