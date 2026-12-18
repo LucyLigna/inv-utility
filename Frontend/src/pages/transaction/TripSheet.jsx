@@ -176,14 +176,14 @@ const makeConfig = (openDriverCode, openCustomers, openEway) => ({
       optionLabel: (d) => `${d.name} (${d.short_code})`,
     },
     {
-      // Optional; used for e-way bill updates
+      // Used for e-way bill vehicle updates. Sheets saved before it was required may have none until edited.
       name: 'vehicle_code',
       label: 'Vehicle',
       type: 'select',
+      required: true,
       cols: 6,
       optionsPath: '/vehicles',
       optionLabel: (v) => `${v.number} (${v.make})`,
-      allowNone: true,
     },
     { name: 'loading_date', label: 'Loading Date', type: 'date', required: true, cols: 2 },
     { name: 'start_date', label: 'Start Date', type: 'date', required: true, cols: 2 },

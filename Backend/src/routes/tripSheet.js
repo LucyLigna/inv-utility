@@ -28,7 +28,7 @@ function validate(body) {
     entry_date: date(body.entry_date),
     trip_code: Number(body.trip_code) || null,
     driver_code: Number(body.driver_code) || null,
-    vehicle_code: Number(body.vehicle_code) || null, // optional
+    vehicle_code: Number(body.vehicle_code) || null,
     loading_date: date(body.loading_date),
     start_date: date(body.start_date),
     end_date: date(body.end_date),
@@ -37,6 +37,7 @@ function validate(body) {
   if (!r.entry_date) return { error: 'Entry date is required' };
   if (!r.trip_code) return { error: 'Trip route is required' };
   if (!r.driver_code) return { error: 'Driver is required' };
+  if (!r.vehicle_code) return { error: 'Vehicle is required' };
   if (!r.loading_date) return { error: 'Loading date is required' };
   if (!r.start_date) return { error: 'Start date is required' };
   for (const f of ['entry_date', 'loading_date', 'start_date', 'end_date']) {
@@ -75,11 +76,9 @@ async function checkLinks(r, code) {
   const [[driver]] = await pool.query('SELECT status FROM driver WHERE code = ?', [r.driver_code]);
   if (!driver) return 'Driver not found';
   if (driver.status !== 'Active' && current?.driver_code !== r.driver_code) return 'Driver is inactive';
-  if (r.vehicle_code) {
-    const [[vehicle]] = await pool.query('SELECT status FROM vehiclenumber WHERE code = ?', [r.vehicle_code]);
-    if (!vehicle) return 'Vehicle not found';
-    if (vehicle.status !== 'Active' && current?.vehicle_code !== r.vehicle_code) return 'Vehicle is inactive';
-  }
+  const [[vehicle]] = await pool.query('SELECT status FROM vehiclenumber WHERE code = ?', [r.vehicle_code]);
+  if (!vehicle) return 'Vehicle not found';
+  if (vehicle.status !== 'Active' && current?.vehicle_code !== r.vehicle_code) return 'Vehicle is inactive';
   return null;
 }
 
