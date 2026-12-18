@@ -141,7 +141,7 @@ router.get('/:code/branches', async (req, res, next) => {
     if (!sheet) return res.status(404).json({ message: 'Trip sheet not found' });
     const [branches] = await pool.query(
       `SELECT x.company_code, x.ba_code,
-         COALESCE(vb.company_branch_code, vb.company_branch, CONCAT(x.company_code, ' - ', x.ba_code)) AS company_branch,
+         COALESCE(vb.company_branch, CONCAT(x.company_code, ' - ', x.ba_code)) AS company_branch, vb.company_branch_code,
          (SELECT COUNT(*) FROM trip_sheet_bills tb WHERE tb.ts_code = ? AND tb.company_code = x.company_code AND tb.ba_code = x.ba_code) AS bills,
          (SELECT COALESCE(SUM(tb.pack_qty), 0) FROM trip_sheet_bills tb WHERE tb.ts_code = ? AND tb.company_code = x.company_code AND tb.ba_code = x.ba_code) AS cases,
          DATE_FORMAT(bc.closed_at, '%Y-%m-%d %H:%i') AS closed_at, u.username AS closed_by

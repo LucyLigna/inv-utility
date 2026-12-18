@@ -70,7 +70,7 @@ export default function BranchCloseDialog({ sheet, onClose }) {
           <Table size="small" sx={{ borderCollapse: 'collapse' }}>
             <TableHead>
               <TableRow>
-                <TableCell sx={head}>Company - Branch</TableCell>
+                <TableCell sx={head}>Branch</TableCell>
                 <TableCell sx={{ ...head, textAlign: 'right' }}>Bills</TableCell>
                 <TableCell sx={{ ...head, textAlign: 'right' }}>Cases</TableCell>
                 <TableCell sx={head}>Status</TableCell>
@@ -83,7 +83,10 @@ export default function BranchCloseDialog({ sheet, onClose }) {
                 const closed = Boolean(b.closed_at);
                 return (
                   <TableRow key={key} sx={closed ? { bgcolor: '#fafafa' } : undefined}>
-                    <TableCell sx={{ ...cell, fontWeight: 600 }}>{b.company_branch}</TableCell>
+                    <TableCell sx={{ ...cell, fontWeight: 600 }}>
+                      {b.company_branch}
+                      {b.company_branch_code && <Box sx={{ fontWeight: 400, fontSize: 12, color: '#777' }}>{b.company_branch_code}</Box>}
+                    </TableCell>
                     <TableCell sx={{ ...cell, textAlign: 'right' }}>{b.bills}</TableCell>
                     <TableCell sx={{ ...cell, textAlign: 'right' }}>{b.cases}</TableCell>
                     <TableCell sx={cell}>
